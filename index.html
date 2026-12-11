@@ -1,99 +1,418 @@
 
-<script></script>(function(){
-  const section = document.createElement("section");
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RecallBridge AI</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f1f4ff;color:#172554}
+header{background:#245de5;color:white;padding:25px 16px;text-align:center}
+header h1{margin:0 0 8px;font-size:27px}
+header p{margin:0}
+main{max-width:850px;margin:22px auto;padding:0 14px}
+section{background:white;padding:22px;margin-bottom:20px;border-radius:18px;box-shadow:0 4px 18px #17255412}
+h2{margin-top:0;color:#172554}
+textarea,input{width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:9px;font-size:16px;margin:7px 0 12px}
+textarea{min-height:120px;resize:vertical}
+button{background:#245de5;color:white;border:0;border-radius:9px;padding:12px 17px;font-size:15px;margin:5px 5px 5px 0;cursor:pointer}
+button.secondary{background:#64748b}
+button.green{background:#16834a}
+button.red{background:#c24141}
+button:disabled{opacity:.5}
+.small{color:#64748b;font-size:14px}
+.card{background:#eef6ff;padding:18px;border-radius:12px;margin:12px 0}
+.answer{font-weight:bold;color:#166534;margin-top:12px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.stat{background:#eef6ff;padding:16px;border-radius:12px;text-align:center}
+.stat strong{display:block;font-size:25px;margin-top:7px}
+.item{border-bottom:1px solid #e2e8f0;padding:12px 0}
+footer{text-align:center;color:#64748b;padding:25px}
+</style>
+</head>
+<body>
+<header>
+<h1>🧠 RecallBridge AI</h1>
+<p>Learn today. Remember tomorrow.</p>
+</header>
 
-  section.style.cssText =
-    "background:white;padding:25px;margin:25px 5%;border-radius:20px;box-shadow:0 5px 20px #ddd;color:#172554";
+<main>
+<section>
+<h2>📘 Smart Notes</h2>
+<p class="small">Write your lesson notes here. Your notes are saved on this device.</p>
+<textarea id="notes" placeholder="Write or paste your study notes..."></textarea>
+<button onclick="saveNotes()">Save Notes</button>
+<p id="noteStatus" class="small"></p>
+</section>
 
-  section.innerHTML = `
-    <h2>🧠 Smart Memory Review</h2>
-    <p>Review your notes and improve your memory.</p>
+<section>
+<h2>✍️ Create Your Questions</h2>
+<p class="small">Add a question and its correct answer. You can use these for quizzes and flashcards.</p>
+<input id="questionInput" placeholder="Write your question">
+<input id="answerInput" placeholder="Write the correct answer">
+<button onclick="addQuestion()">Add Question</button>
+<p id="questionStatus" class="small"></p>
+<div id="questionList"></div>
+</section>
 
-    <div id="memoryCard" style="background:#eef6ff;padding:20px;border-radius:15px;margin:15px 0">
-      Loading review...
-    </div>
+<section>
+<h2>📝 Memory Quiz</h2>
+<p class="small">Test yourself using the questions you have added.</p>
+<div id="quizArea" class="card">Add at least one question to begin your quiz.</div>
+<button onclick="startQuiz()">Start Quiz</button>
+</section>
 
-    <button id="rememberBtn">I Remember</button>
-    <button id="forgotBtn">I Forgot</button>
-    <p id="memoryStatus"></p>
-  `;
+<section>
+<h2>🗂️ Flashcards</h2>
+<p class="small">Use your questions and answers to make revision cards.</p>
+<div id="flashcardArea" class="card">Add questions to create flashcards.</div>
+<button onclick="showFlashcardAnswer()">Show Answer</button>
+<button onclick="nextFlashcard()">Next Card</button>
+</section>
 
-  document.body.appendChild(section);
+<section>
+<h2>🔁 Smart Memory Review</h2>
+<p class="small">Review questions regularly. Mark whether you remembered the answer.</p>
+<div id="reviewArea" class="card">Your review cards will appear here.</div>
+<button onclick="showReviewAnswer()">Show Answer</button>
+<button class="green" onclick="markReview(true)">I Remember</button>
+<button class="red" onclick="markReview(false)">I Forgot</button>
+</section>
 
-  let notes = localStorage.getItem("recallNotes") || "";
+<section>
+<h2>📊 Learning Progress</h2>
+<div class="stats">
+<div class="stat">Quizzes completed<strong id="completed">0</strong></div>
+<div class="stat">Correct answers<strong id="correct">0</strong></div>
+<div class="stat">Questions saved<strong id="totalQuestions">0</strong></div>
+<div class="stat">Cards reviewed<strong id="reviewed">0</strong></div>
+</div>
+</section>
+</main>
 
-  let items = notes.split(/[.!?]\s+/)
-    .map(x => x.trim())
-    .filter(x => x.length > 10);
+<footer>
+RecallBridge AI © 2026
+<p>Learn today. Remember tomorrow.</p>
+</footer>
 
-  let reviews = JSON.parse(
-    localStorage.getItem("memoryReviews") || "{}"
-  );
+<script>
+const STORAGE_KEY = "recallBridgeData";
 
-  let current = 0;
+let data = {
+  notes: "",
+  questions: [],
+  completed: 0,
+  correct: 0,
+  reviewed: 0,
+  reviews: {}
+};
 
-  function showCard(){
-    const due = items.filter(item =>
-      !reviews[item] || reviews[item].due <= Date.now()
-    );
-
-    const card = document.getElementById("memoryCard");
-
-    if(items.length === 0){
-      card.textContent = "Please save your study notes first.";
-      return;
-    }
-
-    if(due.length === 0){
-      card.textContent = "🎉 No reviews due now. Come back later!";
-      return;
-    }
-
-    current = current % due.length;
-    card.textContent = due[current];
+function loadData() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) data = {...data, ...JSON.parse(saved)};
+  } catch (error) {
+    console.log("Could not load saved data.");
   }
 
-  function answer(remembered){
-    const due = items.filter(item =>
-      !reviews[item] || reviews[item].due <= Date.now()
-    );
+  document.getElementById("notes").value = data.notes || "";
+  renderQuestions();
+  updateProgress();
+  showFlashcard();
+  showReview();
+}
 
-    if(!due.length) return;
+function saveData() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
 
-    const item = due[current % due.length];
-    const old = reviews[item] || {level:0};
+function saveNotes() {
+  data.notes = document.getElementById("notes").value;
+  saveData();
+  document.getElementById("noteStatus").textContent =
+    "✅ Your notes have been saved on this device.";
+}
 
-    const level = remembered
-      ? Math.min(old.level + 1, 4)
-      : 0;
+function addQuestion() {
+  const question = document.getElementById("questionInput").value.trim();
+  const answer = document.getElementById("answerInput").value.trim();
 
-    const days = [1, 2, 4, 7, 14];
-
-    reviews[item] = {
-      level: level,
-      due: Date.now() + days[level] * 86400000
-    };
-
-    localStorage.setItem(
-      "memoryReviews",
-      JSON.stringify(reviews)
-    );
-
-    document.getElementById("memoryStatus").textContent =
-      remembered
-        ? "Great! Your next review is scheduled."
-        : "Keep practicing! This topic will return tomorrow.";
-
-    current = 0;
-    showCard();
+  if (!question || !answer) {
+    document.getElementById("questionStatus").textContent =
+      "Please enter both a question and an answer.";
+    return;
   }
 
-  document.getElementById("rememberBtn").onclick =
-    () => answer(true);
+  const id = String(Date.now()) + Math.random().toString(16).slice(2);
 
-  document.getElementById("forgotBtn").onclick =
-    () => answer(false);
+  data.questions.push({id, question, answer});
+  data.reviews[id] = {level: 0, due: 0};
 
-  showCard();
-})(); })();
+  document.getElementById("questionInput").value = "";
+  document.getElementById("answerInput").value = "";
+  document.getElementById("questionStatus").textContent =
+    "✅ Question added successfully.";
+
+  saveData();
+  renderQuestions();
+  updateProgress();
+  showFlashcard();
+  showReview();
+}
+
+function renderQuestions() {
+  const list = document.getElementById("questionList");
+  list.innerHTML = "";
+
+  data.questions.forEach((item, index) => {
+    const div = document.createElement("div");
+    div.className = "item";
+
+    const title = document.createElement("strong");
+    title.textContent = (index + 1) + ". " + item.question;
+
+    const answer = document.createElement("p");
+    answer.textContent = "Answer: " + item.answer;
+
+    div.append(title, answer);
+    list.appendChild(div);
+  });
+}
+
+let quizOrder = [];
+let quizIndex = 0;
+let quizScore = 0;
+let quizAnswered = false;
+
+function startQuiz() {
+  if (data.questions.length === 0) {
+    document.getElementById("quizArea").textContent =
+      "Please add questions first.";
+    return;
+  }
+
+  quizOrder = [...data.questions].sort(() => Math.random() - 0.5);
+  quizIndex = 0;
+  quizScore = 0;
+  quizAnswered = false;
+  showQuizQuestion();
+}
+
+function showQuizQuestion() {
+  const area = document.getElementById("quizArea");
+
+  if (quizIndex >= quizOrder.length) {
+    data.completed++;
+    saveData();
+    updateProgress();
+
+    area.innerHTML = "";
+    const result = document.createElement("h3");
+    result.textContent = "Quiz completed!";
+    const score = document.createElement("p");
+    score.textContent = "Your score: " + quizScore + " / " + quizOrder.length;
+    area.append(result, score);
+    return;
+  }
+
+  quizAnswered = false;
+  const item = quizOrder[quizIndex];
+  area.innerHTML = "";
+
+  const count = document.createElement("p");
+  count.className = "small";
+  count.textContent = "Question " + (quizIndex + 1) + " of " + quizOrder.length;
+
+  const question = document.createElement("h3");
+  question.textContent = item.question;
+
+  const input = document.createElement("input");
+  input.id = "quizAnswer";
+  input.placeholder = "Type your answer";
+
+  const feedback = document.createElement("p");
+  feedback.id = "quizFeedback";
+
+  const check = document.createElement("button");
+  check.textContent = "Check Answer";
+  check.onclick = checkQuizAnswer;
+
+  const next = document.createElement("button");
+  next.textContent = "Next Question";
+  next.className = "secondary";
+  next.onclick = () => {
+    if (!quizAnswered) return;
+    quizIndex++;
+    showQuizQuestion();
+  };
+
+  area.append(count, question, input, check, feedback, next);
+}
+
+function checkQuizAnswer() {
+  if (quizAnswered) return;
+
+  const item = quizOrder[quizIndex];
+  const input = document.getElementById("quizAnswer");
+  const feedback = document.getElementById("quizFeedback");
+
+  if (!input.value.trim()) {
+    feedback.textContent = "Please type your answer first.";
+    return;
+  }
+
+  quizAnswered = true;
+
+  if (input.value.trim().toLowerCase() === item.answer.trim().toLowerCase()) {
+    quizScore++;
+    data.correct++;
+    feedback.textContent = "✅ Correct answer!";
+  } else {
+    feedback.textContent = "❌ Correct answer: " + item.answer;
+  }
+
+  input.disabled = true;
+  saveData();
+  updateProgress();
+}
+
+let flashIndex = 0;
+let flashAnswerVisible = false;
+
+function showFlashcard() {
+  const area = document.getElementById("flashcardArea");
+
+  if (data.questions.length === 0) {
+    area.textContent = "Add questions to create flashcards.";
+    return;
+  }
+
+  if (flashIndex >= data.questions.length) flashIndex = 0;
+
+  const item = data.questions[flashIndex];
+  flashAnswerVisible = false;
+  area.innerHTML = "";
+
+  const count = document.createElement("p");
+  count.className = "small";
+  count.textContent = "Flashcard " + (flashIndex + 1) +
+    " of " + data.questions.length;
+
+  const question = document.createElement("h3");
+  question.textContent = item.question;
+
+  area.append(count, question);
+}
+
+function showFlashcardAnswer() {
+  if (data.questions.length === 0) return;
+
+  if (flashAnswerVisible) return;
+
+  const item = data.questions[flashIndex];
+  const answer = document.createElement("p");
+  answer.className = "answer";
+  answer.textContent = "Answer: " + item.answer;
+
+  document.getElementById("flashcardArea").appendChild(answer);
+  flashAnswerVisible = true;
+}
+
+function nextFlashcard() {
+  if (data.questions.length === 0) return;
+  flashIndex = (flashIndex + 1) % data.questions.length;
+  showFlashcard();
+}
+
+let reviewCurrent = null;
+let reviewAnswerVisible = false;
+
+function getReviewItems() {
+  const now = Date.now();
+
+  return data.questions.filter(item => {
+    const review = data.reviews[item.id] || {due: 0};
+    return review.due <= now;
+  });
+}
+
+function showReview() {
+  const area = document.getElementById("reviewArea");
+  const dueItems = getReviewItems();
+
+  reviewAnswerVisible = false;
+
+  if (dueItems.length === 0) {
+    reviewCurrent = null;
+    area.textContent = data.questions.length === 0
+      ? "Add questions to begin memory review."
+      : "🎉 No cards are due right now. Come back later to review.";
+    return;
+  }
+
+  reviewCurrent = dueItems[0];
+  area.innerHTML = "";
+
+  const label = document.createElement("p");
+  label.className = "small";
+  label.textContent = "Review this idea:";
+
+  const question = document.createElement("h3");
+  question.textContent = reviewCurrent.question;
+
+  area.append(label, question);
+}
+
+function showReviewAnswer() {
+  if (!reviewCurrent || reviewAnswerVisible) return;
+
+  const answer = document.createElement("p");
+  answer.className = "answer";
+  answer.textContent = "Answer: " + reviewCurrent.answer;
+
+  document.getElementById("reviewArea").appendChild(answer);
+  reviewAnswerVisible = true;
+}
+
+function markReview(remembered) {
+  if (!reviewCurrent) return;
+
+  if (!reviewAnswerVisible) {
+    document.getElementById("reviewArea").append(
+      " Please show the answer first."
+    );
+    return;
+  }
+
+  const review = data.reviews[reviewCurrent.id] || {level: 0, due: 0};
+  const days = [1, 2, 4, 7, 14];
+
+  if (remembered) {
+    review.level = Math.min(review.level + 1, days.length - 1);
+    review.due = Date.now() + days[review.level] * 86400000;
+  } else {
+    review.level = 0;
+    review.due = Date.now() + 60000;
+  }
+
+  data.reviews[reviewCurrent.id] = review;
+  data.reviewed++;
+
+  saveData();
+  updateProgress();
+  showReview();
+}
+
+function updateProgress() {
+  document.getElementById("completed").textContent = data.completed;
+  document.getElementById("correct").textContent = data.correct;
+  document.getElementById("totalQuestions").textContent =
+    data.questions.length;
+  document.getElementById("reviewed").textContent = data.reviewed;
+}
+
+loadData();
 </script>
+</body>
+</html>
